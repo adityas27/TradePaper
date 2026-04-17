@@ -1,12 +1,13 @@
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import IsAuthenticated, AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
 from django.db import transaction
 from django.db.models import Sum  # kept for potential future use
+from django.utils import timezone
 from decimal import Decimal
-from .models import Ticker, Portfolio, Position, TradeTransaction, Watchlist
+from .models import Ticker, Portfolio, Position, TradeTransaction, Watchlist, StopLossOrder, StopLossLog
 from .serializers import (
     TickerSerializer,
     TickerDetailSerializer,
@@ -15,8 +16,11 @@ from .serializers import (
     PortfolioDetailSerializer,
     TradeTransactionSerializer,
     WatchlistSerializer,
+    StopLossOrderSerializer,
+    StopLossLogSerializer,
 )
-from .services.market import get_live_price, get_ohlc_data
+from ....backend.main.services.market import get_live_price, get_ohlc_data
+from .tasks import check_and_execute_stop_loss_orders
 
 
 # ============================================================================
@@ -130,6 +134,70 @@ def portfolio_holdings(request, pk):
     positions = portfolio.positions.select_related('ticker')
     serializer = PositionSerializer(positions, many=True)
     return Response(serializer.data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def portfolio_growth_history(request, pk):
+    """Get portfolio growth history for a specified date range"""
+    from datetime import timedelta
+    from django.utils import timezone
+    
+    portfolio = get_object_or_404(Portfolio, id=pk, user=request.user)
+    
+    # Get time period from query params (default: 14 days)
+    days = request.query_params.get('days', 14)
+    try:
+        days = int(days)
+    except (ValueError, TypeError):
+        days = 14
+    
+    # Calculate date range
+    end_date = timezone.now().date()
+    start_date = end_date - timedelta(days=days - 1)
+    
+    # Get snapshots for the date range
+    snapshots = portfolio.snapshots.filter(
+        snapshot_date__range=[start_date, end_date]
+    ).order_by('snapshot_date')
+    
+    # If no snapshots exist, calculate current values
+    if not snapshots.exists():
+        from ....backend.main.services.market import get_live_price
+        
+        # Calculate current portfolio values
+        current_value = portfolio.balance
+        investment_value = Decimal('0')
+        
+        for position in portfolio.positions.all():
+            price_data = get_live_price(position.ticker.symbol)
+            current_price = Decimal(str(price_data.get('price') or position.avg_buy_price))
+            current_value += position.quantity * current_price
+            investment_value += position.quantity * position.avg_buy_price
+        
+        gain_loss = current_value - investment_value
+        
+        # Return today's data
+        return Response([{
+            'date': end_date.isoformat(),
+            'portfolio': float(current_value),
+            'investment': float(investment_value),
+            'cash': float(portfolio.balance),
+            'gain': float(gain_loss),
+        }])
+    
+    # Format snapshot data for frontend
+    data = []
+    for snapshot in snapshots:
+        data.append({
+            'date': snapshot.snapshot_date.isoformat(),
+            'portfolio': float(snapshot.portfolio_value),
+            'investment': float(snapshot.investment_value),
+            'cash': float(snapshot.cash_balance),
+            'gain': float(snapshot.gain_loss),
+        })
+    
+    return Response(data)
 
 
 # ============================================================================
@@ -342,3 +410,210 @@ def leaderboard(request):
         row['rank'] = idx
 
     return Response(results)
+
+
+# ============================================================================
+# STOP LOSS VIEWS
+# ============================================================================
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def stop_loss_list(request, portfolio_id):
+    """
+    GET: List all stop loss orders for a portfolio
+    POST: Create a new stop loss order
+    
+    POST accepts two formats:
+    1. Direct ticker_symbol format (for Market buy modal):
+       {
+         ticker_symbol: "AAPL",
+         trigger_type: "PERCENTAGE",
+         trigger_value: 10,
+         trigger_price: 150.00,
+         quantity: 100,
+         expires_at: "2024-12-31"
+       }
+    2. Ticker ID format (for manual stop loss form):
+       {
+         ticker: <id>,
+         position: <id>,
+         trigger_type: "PERCENTAGE",
+         ...
+       }
+    """
+    portfolio = get_object_or_404(Portfolio, id=portfolio_id, user=request.user)
+    
+    if request.method == 'GET':
+        orders = StopLossOrder.objects.filter(portfolio=portfolio).select_related(
+            'ticker', 'position', 'portfolio'
+        )
+        serializer = StopLossOrderSerializer(orders, many=True)
+        return Response(serializer.data)
+    
+    elif request.method == 'POST':
+        try:
+            with transaction.atomic():
+                # Check if this is using ticker_symbol format (from market buy modal)
+                ticker_symbol = request.data.get('ticker_symbol')
+                ticker_id = request.data.get('ticker')
+                
+                if ticker_symbol:
+                    # Convert symbol to ticker ID
+                    ticker_obj = get_object_or_404(Ticker, symbol=ticker_symbol)
+                    
+                    # Get or create position for this ticker
+                    position, created = Position.objects.get_or_create(
+                        portfolio=portfolio,
+                        ticker=ticker_obj,
+                        defaults={'quantity': 0, 'avg_buy_price': Decimal('0')}
+                    )
+                    
+                    # If position was just created or has no quantity yet, get the latest transaction
+                    if position.quantity == 0:
+                        # Try to get the position from the latest buy transaction
+                        from django.db.models import F, Q
+                        latest_position = Position.objects.filter(
+                            portfolio=portfolio,
+                            ticker=ticker_obj
+                        ).order_by('-id').first()
+                        
+                        if latest_position:
+                            position = latest_position
+                    
+                    # Prepare data for serializer
+                    serializer_data = request.data.copy()
+                    serializer_data['portfolio'] = portfolio.id
+                    serializer_data['ticker'] = ticker_obj.id
+                    serializer_data['position'] = position.id
+                else:
+                    serializer_data = request.data
+                
+                # Derive trigger_value from trigger_price and entry_price if needed
+                if serializer_data.get('trigger_type') == 'PERCENTAGE':
+                    position = Position.objects.get(id=serializer_data.get('position'))
+                    entry_price = position.avg_buy_price
+                    
+                    # If trigger_value is not provided, calculate it from trigger_price
+                    if not serializer_data.get('trigger_value') and serializer_data.get('trigger_price'):
+                        trigger_price = Decimal(str(serializer_data.get('trigger_price')))
+                        # trigger_price = entry_price * (1 - trigger_value/100)
+                        # trigger_value = (1 - trigger_price/entry_price) * 100
+                        trigger_value = (1 - (trigger_price / entry_price)) * 100
+                        serializer_data['trigger_value'] = trigger_value
+                    # If trigger_price is not provided, calculate it from trigger_value
+                    elif serializer_data.get('trigger_value') and not serializer_data.get('trigger_price'):
+                        trigger_value = Decimal(str(serializer_data.get('trigger_value')))
+                        trigger_price = entry_price * (1 - (trigger_value / 100))
+                        serializer_data['trigger_price'] = trigger_price
+                
+                # For ABSOLUTE type, ensure trigger_value equals trigger_price
+                elif serializer_data.get('trigger_type') == 'ABSOLUTE':
+                    serializer_data['trigger_value'] = serializer_data.get('trigger_price')
+                
+                serializer = StopLossOrderSerializer(data=serializer_data)
+                if serializer.is_valid():
+                    # Validate quantity
+                    order_quantity = serializer_data.get('quantity', 0)
+                    position = Position.objects.get(id=serializer_data.get('position'))
+                    
+                    if not serializer_data.get('sell_all') and order_quantity > position.quantity:
+                        return Response(
+                            {'error': 'Order quantity exceeds position quantity'},
+                            status=status.HTTP_400_BAD_REQUEST
+                        )
+                    
+                    # Create order
+                    order = serializer.save(portfolio=portfolio)
+                    
+                    # Log creation
+                    StopLossLog.objects.create(
+                        stop_loss_order=order,
+                        action='CREATED',
+                        price_at_check=position.avg_buy_price
+                    )
+                    
+                    return Response(
+                        StopLossOrderSerializer(order).data,
+                        status=status.HTTP_201_CREATED
+                    )
+                else:
+                    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        except Ticker.DoesNotExist:
+            return Response(
+                {'error': 'Ticker not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+
+@api_view(['GET', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def stop_loss_detail(request, pk):
+    """
+    GET: Get stop loss order details
+    DELETE: Cancel a stop loss order
+    """
+    order = get_object_or_404(StopLossOrder, id=pk, portfolio__user=request.user)
+    
+    if request.method == 'GET':
+        serializer = StopLossOrderSerializer(order)
+        return Response(serializer.data)
+    
+    elif request.method == 'DELETE':
+        if order.status != 'ACTIVE':
+            return Response(
+                {'error': f'Cannot cancel order with status: {order.status}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        order.status = 'CANCELLED'
+        order.cancelled_at = timezone.now()
+        order.save()
+        
+        # Log cancellation
+        StopLossLog.objects.create(
+            stop_loss_order=order,
+            action='CANCELLED'
+        )
+        
+        return Response(
+            {'message': 'Stop loss order cancelled'},
+            status=status.HTTP_204_NO_CONTENT
+        )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def stop_loss_logs(request, order_id):
+    """Get activity logs for a stop loss order"""
+    order = get_object_or_404(StopLossOrder, id=order_id, portfolio__user=request.user)
+    logs = StopLossLog.objects.filter(stop_loss_order=order).order_by('-created_at')
+    serializer = StopLossLogSerializer(logs, many=True)
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def trigger_stop_loss_check(request):
+    """
+    Manual trigger for stop loss checks (admin only).
+    Useful for testing and emergency scenarios.
+    """
+    try:
+        result = check_and_execute_stop_loss_orders.delay()
+        return Response({
+            'message': 'Stop loss check initiated',
+            'task_id': result.id
+        })
+    except Exception as e:
+        return Response(
+            {'error': str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

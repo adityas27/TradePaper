@@ -84,3 +84,103 @@ class Watchlist(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.ticker.symbol}"
+
+
+class StopLossOrder(models.Model):
+    STATUS_CHOICES = (
+        ('ACTIVE', 'Active'),
+        ('TRIGGERED', 'Triggered'),
+        ('CANCELLED', 'Cancelled'),
+        ('EXPIRED', 'Expired'),
+    )
+    
+    TRIGGER_TYPE_CHOICES = (
+        ('PERCENTAGE', 'Percentage Drop'),
+        ('ABSOLUTE', 'Absolute Price'),
+    )
+    
+    portfolio = models.ForeignKey(Portfolio, on_delete=models.CASCADE, related_name="stop_loss_orders")
+    ticker = models.ForeignKey(Ticker, on_delete=models.CASCADE, related_name="stop_loss_orders")
+    position = models.ForeignKey(Position, on_delete=models.CASCADE, related_name="stop_loss_orders")
+    
+    # Trigger settings
+    trigger_type = models.CharField(max_length=20, choices=TRIGGER_TYPE_CHOICES)
+    trigger_value = models.DecimalField(null=True, blank=True, max_digits=12, decimal_places=2)
+    trigger_price = models.DecimalField(null=True, blank=True, max_digits=12, decimal_places=2)
+    
+    # Quantity control
+    quantity = models.IntegerField()
+    sell_all = models.BooleanField(default=False)
+    
+    # Status tracking
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ACTIVE')
+    is_partial = models.BooleanField(default=False)
+    
+    # Timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    triggered_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    
+    # Reference transaction (when triggered)
+    triggered_transaction = models.ForeignKey(
+        TradeTransaction, 
+        null=True, 
+        blank=True, 
+        on_delete=models.SET_NULL,
+        related_name="stop_loss_order"
+    )
+    
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['portfolio', 'status']),
+            models.Index(fields=['ticker', 'status']),
+            models.Index(fields=['expires_at']),
+        ]
+    
+    def __str__(self):
+        return f"SL: {self.ticker.symbol} @ {self.trigger_price}"
+
+
+class StopLossLog(models.Model):
+    ACTION_CHOICES = (
+        ('CREATED', 'Created'),
+        ('TRIGGERED', 'Triggered'),
+        ('CANCELLED', 'Cancelled'),
+        ('CHECKED', 'Price Check'),
+        ('FAILED', 'Execution Failed'),
+    )
+    
+    stop_loss_order = models.ForeignKey(StopLossOrder, on_delete=models.CASCADE, related_name="logs")
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    price_at_check = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+    
+    def __str__(self):
+        return f"{self.stop_loss_order.ticker.symbol} - {self.action}"
+
+
+class PortfolioSnapshot(models.Model):
+    """Daily snapshot of portfolio value for historical tracking"""
+    portfolio = models.ForeignKey(Portfolio, on_delete=models.CASCADE, related_name="snapshots")
+    snapshot_date = models.DateField()
+    portfolio_value = models.DecimalField(max_digits=12, decimal_places=2)
+    investment_value = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cash_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    gain_loss = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['snapshot_date']
+        unique_together = ('portfolio', 'snapshot_date')
+        indexes = [
+            models.Index(fields=['portfolio', 'snapshot_date']),
+        ]
+    
+    def __str__(self):
+        return f"{self.portfolio.name} - {self.snapshot_date}"

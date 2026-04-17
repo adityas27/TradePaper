@@ -148,3 +148,96 @@ CORS_ALLOWED_ORIGINS = [
 ]
 
 AUTH_USER_MODEL = 'accounts.CustomUser'
+
+# ============================================================================
+# CELERY CONFIGURATION
+# ============================================================================
+
+from celery.schedules import crontab
+
+CELERY_BROKER_URL = 'redis://localhost:6379/0'
+CELERY_RESULT_BACKEND = 'redis://localhost:6379/0'
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = 'UTC'
+CELERY_ENABLE_UTC = True
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60  # 30 minutes
+
+# Celery Beat Schedule
+CELERY_BEAT_SCHEDULE = {
+    'check-stop-loss-orders': {
+        'task': 'main.tasks.check_and_execute_stop_loss_orders',
+        'schedule': 60.0,  # Run every 60 seconds (1 minute)
+    },
+    'cleanup-expired-stop-loss': {
+        'task': 'main.tasks.cleanup_expired_stop_loss_orders',
+        'schedule': crontab(minute=0, hour='*/6'),  # Run every 6 hours
+    },
+}
+
+# ============================================================================
+# REDIS CONFIGURATION
+# ============================================================================
+
+REDIS_HOST = 'localhost'
+REDIS_PORT = 6379
+REDIS_DB = 0
+
+# Cache Configuration
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}',
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        }
+    }
+}
+
+# ============================================================================
+# STOP LOSS CONFIGURATION
+# ============================================================================
+
+STOP_LOSS_CHECK_INTERVAL = 60  # seconds
+STOP_LOSS_PRICE_CACHE_TTL = 300  # 5 minutes
+STOP_LOSS_MAX_RETRIES = 3
+
+# ============================================================================
+# LOGGING CONFIGURATION
+# ============================================================================
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {message}',
+            'style': '{',
+        },
+        'simple': {
+            'format': '{levelname} {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+        'file': {
+            'level': 'INFO',
+            'class': 'logging.FileHandler',
+            'filename': BASE_DIR / 'logs' / 'celery.log',
+            'formatter': 'verbose',
+        },
+    },
+    'loggers': {
+        'main.tasks': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': True,
+        },
+    },
+}

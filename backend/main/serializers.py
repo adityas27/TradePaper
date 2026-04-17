@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Ticker, Portfolio, Position, TradeTransaction, Watchlist
+from .models import Ticker, Portfolio, Position, TradeTransaction, Watchlist, StopLossOrder, StopLossLog, PortfolioSnapshot
 
 
 class TickerSerializer(serializers.ModelSerializer):
@@ -74,3 +74,56 @@ class TickerDetailSerializer(serializers.ModelSerializer):
                 if position:
                     return PositionSerializer(position).data
         return None
+
+
+class StopLossOrderSerializer(serializers.ModelSerializer):
+    ticker_symbol = serializers.CharField(source='ticker.symbol', read_only=True)
+    company_name = serializers.CharField(source='ticker.company_name', read_only=True)
+    position_quantity = serializers.IntegerField(source='position.quantity', read_only=True)
+    position_avg_price = serializers.DecimalField(
+        source='position.avg_buy_price',
+        max_digits=12,
+        decimal_places=2,
+        read_only=True
+    )
+    trigger_value = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True
+    )
+    trigger_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True
+    )
+    
+    class Meta:
+        model = StopLossOrder
+        fields = [
+            'id', 'portfolio', 'ticker', 'ticker_symbol', 'company_name',
+            'position', 'position_quantity', 'position_avg_price',
+            'trigger_type', 'trigger_value', 'trigger_price',
+            'quantity', 'sell_all', 'status', 'is_partial',
+            'created_at', 'triggered_at', 'cancelled_at', 'expires_at',
+            'triggered_transaction'
+        ]
+        read_only_fields = [
+            'id', 'trigger_price', 'status', 'triggered_at',
+            'cancelled_at', 'triggered_transaction', 'created_at'
+        ]
+
+
+class StopLossLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StopLossLog
+        fields = ['id', 'stop_loss_order', 'action', 'price_at_check', 'message', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+
+class PortfolioSnapshotSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PortfolioSnapshot
+        fields = ['id', 'portfolio', 'snapshot_date', 'portfolio_value', 'investment_value', 'cash_balance', 'gain_loss', 'created_at']
+        read_only_fields = ['id', 'created_at']

@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from ....backend.main import views
 
 urlpatterns = [
     # Ticker endpoints
@@ -16,6 +16,13 @@ urlpatterns = [
     path('portfolios/', views.portfolio_list, name='portfolio-list'),
     path('portfolios/<int:pk>/', views.portfolio_detail, name='portfolio-detail'),
     path('portfolios/<int:pk>/holdings/', views.portfolio_holdings, name='portfolio-holdings'),
+    path('portfolios/<int:pk>/growth-history/', views.portfolio_growth_history, name='portfolio-growth-history'),
+
+    # Stop Loss endpoints
+    path('portfolios/<int:portfolio_id>/stop-loss/', views.stop_loss_list, name='stop-loss-list'),
+    path('stop-loss/<int:pk>/', views.stop_loss_detail, name='stop-loss-detail'),
+    path('stop-loss/<int:order_id>/logs/', views.stop_loss_logs, name='stop-loss-logs'),
+    path('admin/trigger-stop-loss-check/', views.trigger_stop_loss_check, name='trigger-stop-loss-check'),
 
     # Transaction endpoints
     path('transactions/', views.transaction_list, name='transaction-list'),
