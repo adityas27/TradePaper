@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Star, TrendingUp, TrendingDown } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import LiveCandlestickChart from '../components/LiveCandlestickChart';
+import YfHistoryLineChart from '../components/YfHistoryLineChart';
 import * as tradingAPI from '../api/trading';
 import api from '../api/api';
 import '../styles/TickerDetails.css';
@@ -16,6 +18,7 @@ export default function TickerDetails() {
   const [error, setError] = useState('');
   const [inWatchlist, setInWatchlist] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [activeChartTab, setActiveChartTab] = useState('candlestick');
 
   useEffect(() => {
     if (!symbol) return;
@@ -191,14 +194,52 @@ export default function TickerDetails() {
 
       <div className="ticker-charts">
         <Card>
-          <h3 className="card-title">Charts</h3>
-          <p className="ticker-description">Open full chart pages for better zoom, pan, and interaction.</p>
-          <div className="ticker-actions">
-            <Button onClick={() => navigate(`/ticker/${symbol}/candles`)} fullWidth>
-              Open Candlestick Chart
+          <div className="charts-tabs-header">
+            <h3 className="card-title">Charts</h3>
+            <div className="charts-tabs">
+              <button
+                className={`chart-tab ${activeChartTab === 'candlestick' ? 'active' : ''}`}
+                onClick={() => setActiveChartTab('candlestick')}
+              >
+                📊 Candlestick (Live)
+              </button>
+              <button
+                className={`chart-tab ${activeChartTab === 'history' ? 'active' : ''}`}
+                onClick={() => setActiveChartTab('history')}
+              >
+                📈 History
+              </button>
+            </div>
+          </div>
+
+          <div className="charts-container">
+            {activeChartTab === 'candlestick' && (
+              <div className="chart-content">
+                <LiveCandlestickChart symbol={symbol} />
+              </div>
+            )}
+
+            {activeChartTab === 'history' && (
+              <div className="chart-content">
+                <YfHistoryLineChart symbol={symbol} />
+              </div>
+            )}
+          </div>
+
+          <div className="chart-actions">
+            <Button 
+              onClick={() => navigate(`/ticker/${symbol}/candles`)}
+              variant="secondary"
+              style={{ fontSize: '12px' }}
+            >
+              Expand Candlestick Chart
             </Button>
-            <Button variant="secondary" onClick={() => navigate(`/ticker/${symbol}/line`)} fullWidth>
-              Open Line Chart
+            <Button 
+              onClick={() => navigate(`/ticker/${symbol}/line`)}
+              variant="secondary"
+              style={{ fontSize: '12px' }}
+            >
+              Expand Line Chart
             </Button>
           </div>
         </Card>

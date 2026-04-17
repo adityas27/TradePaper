@@ -4,6 +4,7 @@ import { Star, Zap } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import RiskMeter from '../components/ui/RiskMeter';
+import StopLossModal from '../components/StopLossModal';
 import { useTrading } from '../context/TradingContext';
 import * as tradingAPI from '../api/trading';
 
@@ -27,6 +28,11 @@ export default function Market() {
   const [watchlist, setWatchlist] = useState([]);
   const [statusMessage, setStatusMessage] = useState('');
   const [isBuying, setIsBuying] = useState({});
+  
+  // Stop Loss Modal State
+  const [showStopLossModal, setShowStopLossModal] = useState(false);
+  const [pendingBuy, setPendingBuy] = useState(null);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const { portfolio, balance, buyStock } = useTrading();
 
@@ -96,18 +102,58 @@ export default function Market() {
       return;
     }
 
-    setIsBuying((prev) => ({ ...prev, [symbol]: true }));
-    setStatusMessage(`⏳ Buying ${qty} shares of ${symbol}...`);
+    // Store pending buy details and show modal
+    setPendingBuy({ symbol, price, quantity: qty });
+    setShowStopLossModal(true);
+  };
+
+  const handleConfirmBuy = async (stopLossData) => {
+    if (!pendingBuy) return;
+
+    const { symbol, price, quantity } = pendingBuy;
+    
+    setIsProcessing(true);
+    setStatusMessage(`⏳ Buying ${quantity} shares of ${symbol}...`);
 
     try {
-      const success = await buyStock(symbol, price, qty);
+      const success = await buyStock(symbol, price, quantity);
       
       if (success) {
-        setStatusMessage(`✅ Successfully bought ${qty} shares of ${symbol}!`);
+        // Create stop loss if enabled
+        if (stopLossData && portfolio) {
+          try {
+            const stopLossPayload = {
+              ticker_symbol: symbol,
+              trigger_type: stopLossData.trigger_type,
+              trigger_price: stopLossData.trigger_price,
+              quantity: quantity,
+              expires_at: stopLossData.expires_at,
+            };
+            
+            await tradingAPI.createStopLoss(portfolio.id, stopLossPayload);
+            
+            setStatusMessage(
+              `✅ Successfully bought ${quantity} shares of ${symbol}! Stop loss order created.`
+            );
+          } catch (err) {
+            // Buy succeeded but stop loss failed
+            setStatusMessage(
+              `✅ Bought ${quantity} shares of ${symbol}, but stop loss order failed: ${err.message}`
+            );
+            console.error('Stop loss creation failed:', err);
+          }
+        } else {
+          setStatusMessage(`✅ Successfully bought ${quantity} shares of ${symbol}!`);
+        }
+
         setQuantities((prev) => ({
           ...prev,
           [symbol]: ''
         }));
+        
+        setShowStopLossModal(false);
+        setPendingBuy(null);
+        
         setTimeout(() => setStatusMessage(''), 3000);
       } else {
         setStatusMessage('❌ Purchase failed. Check your balance.');
@@ -116,6 +162,7 @@ export default function Market() {
       setStatusMessage(`❌ Error: ${err.message}`);
     } finally {
       setIsBuying((prev) => ({ ...prev, [symbol]: false }));
+      setIsProcessing(false);
     }
   };
 
@@ -311,6 +358,22 @@ export default function Market() {
           </div>
         </Card>
       </div>
+
+      {/* Stop Loss Modal */}
+      {pendingBuy && (
+        <StopLossModal
+          isOpen={showStopLossModal}
+          onClose={() => {
+            setShowStopLossModal(false);
+            setPendingBuy(null);
+          }}
+          onConfirm={handleConfirmBuy}
+          symbol={pendingBuy.symbol}
+          entryPrice={pendingBuy.price}
+          quantity={pendingBuy.quantity}
+          loading={isProcessing}
+        />
+      )}
     </div>
   );
 }

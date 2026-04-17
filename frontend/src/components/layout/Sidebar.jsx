@@ -6,6 +6,7 @@ const navItems = [
   { to: '/portfolio', label: 'Portfolio' },
   { to: '/trade-history', label: 'Trade History' },
   { to: '/watchlist', label: 'Watchlist' },
+  { to: '/stop-loss-monitor', label: 'Stop Loss Monitor' },
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/learn-trading', label: 'Learn Trading' },
   { to: '/profile', label: 'Profile' },

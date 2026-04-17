@@ -151,7 +151,7 @@ export default function Dashboard() {
 
           <div className="performance-grid">
             <Card>
-              <PortfolioGrowth holdings={holdings} prices={prices} balance={balance} />
+              <PortfolioGrowth holdings={holdings} prices={prices} balance={balance} portfolioId={portfolio?.id} />
             </Card>
 
             <div className="performance-grid-bottom">

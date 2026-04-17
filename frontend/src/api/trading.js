@@ -19,6 +19,11 @@ export async function getPortfolioHoldings(portfolioId) {
   return res.data;
 }
 
+export async function getPortfolioGrowthHistory(portfolioId, days = 14) {
+  const res = await api.get(`portfolios/${portfolioId}/growth-history/?days=${days}`);
+  return res.data;
+}
+
 export async function createPortfolio(name) {
   const res = await api.post('portfolios/', { name });
   return res.data;
@@ -84,3 +89,47 @@ export async function getTransactions() {
   const res = await api.get('transactions/');
   return res.data;
 }
+
+// ============================================================================
+// STOP LOSS OPERATIONS
+// ============================================================================
+
+export async function createStopLoss(portfolioId, data) {
+  const res = await api.post(`portfolios/${portfolioId}/stop-loss/`, data);
+  return res.data;
+}
+
+export async function getStopLossOrders(portfolioId) {
+  const res = await api.get(`portfolios/${portfolioId}/stop-loss/`);
+  return res.data;
+}
+
+export async function getStopLossDetail(orderId) {
+  const res = await api.get(`stop-loss/${orderId}/`);
+  return res.data;
+}
+
+export async function cancelStopLoss(orderId) {
+  const res = await api.delete(`stop-loss/${orderId}/`);
+  return res.data;
+}
+
+export async function getStopLossLogs(orderId) {
+  const res = await api.get(`stop-loss/${orderId}/logs/`);
+  return res.data;
+}
+
+export async function triggerStopLossCheck() {
+  const res = await api.post('admin/trigger-stop-loss-check/');
+  return res.data;
+}
+
+// Stop Loss API Object (for backward compatibility)
+export const stopLossAPI = {
+  createStopLoss,
+  getStopLossOrders,
+  getStopLossDetail,
+  cancelStopLoss,
+  getStopLossLogs,
+  triggerStopLossCheck,
+};

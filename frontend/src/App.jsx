@@ -15,6 +15,7 @@ import Leaderboard from './pages/Leaderboard';
 import LearnTrading from './pages/LearnTrading';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
+import StopLossMonitor from './pages/StopLossMonitor';
 import Login from './components/Login';
 import SignUp from './components/SignUp';
 
@@ -58,6 +59,7 @@ function App() {
               <Route path="portfolio" element={<Portfolio />} />
               <Route path="trade-history" element={<TradeHistory />} />
               <Route path="watchlist" element={<Watchlist />} />
+              <Route path="stop-loss-monitor" element={<StopLossMonitor />} />
               <Route path="leaderboard" element={<Leaderboard />} />
               <Route path="learn-trading" element={<LearnTrading />} />
               <Route path="settings" element={<Settings />} />
