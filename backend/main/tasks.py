@@ -9,7 +9,7 @@ from .models import (
     StopLossOrder, StopLossLog, Portfolio, Position,
     TradeTransaction, Ticker
 )
-from ....backend.main.services.market import get_live_price
+from .services.market import get_live_price
 
 logger = logging.getLogger(__name__)
 

@@ -1,33 +1,37 @@
 import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import LiveCandlestickChart from '../components/LiveCandlestickChart';
-import '../styles/TickerDetails.css';
+import '../styles/FullScreenChart.css';
 
 export default function CandleChartPage() {
   const { symbol } = useParams();
   const navigate = useNavigate();
 
   return (
-    <div className="page">
-      <div className="ticker-header">
-        <div className="ticker-back">
-          <button onClick={() => navigate(`/ticker/${symbol}`)} className="back-btn">
-            ← Back to Ticker
+    <div className="fullscreen-chart-page">
+      <div className="fullscreen-header">
+        <div className="header-left">
+          <button 
+            onClick={() => navigate(`/ticker/${symbol}`)} 
+            className="back-btn-fullscreen"
+            title="Back to ticker details"
+          >
+            ← Back
           </button>
+          <h1 className="fullscreen-title">{symbol?.toUpperCase()} - Candlestick Chart</h1>
         </div>
-        <h1 className="page-title">{symbol?.toUpperCase()} Candlestick</h1>
+        <button 
+          onClick={() => navigate(`/ticker/${symbol}/line`)}
+          className="chart-switch-btn"
+          title="Switch to line chart"
+        >
+          📈 Line Chart
+        </button>
       </div>
 
-      <Card>
-        <LiveCandlestickChart symbol={symbol} />
-      </Card>
-
-      <div className="ticker-actions" style={{ marginTop: 16 }}>
-        <Button variant="secondary" onClick={() => navigate(`/ticker/${symbol}/line`)}>
-          Open Line Chart
-        </Button>
+      <div className="fullscreen-chart-container">
+        <LiveCandlestickChart symbol={symbol} fullScreen={true} />
       </div>
     </div>
   );

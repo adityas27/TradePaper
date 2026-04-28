@@ -150,7 +150,7 @@ function CandleStickShape(props) {
   );
 }
 
-export default function LiveCandlestickChart({ symbol }) {
+export default function LiveCandlestickChart({ symbol, fullScreen = false }) {
   const [period, setPeriod] = useState('1mo');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -183,6 +183,13 @@ export default function LiveCandlestickChart({ symbol }) {
 
         if (!Array.isArray(responseData)) {
           setError('Invalid data format in API response');
+          setCandles([]);
+          return;
+        }
+
+        // Check for error status
+        if (status === 'error') {
+          setError(message || 'Failed to load data');
           setCandles([]);
           return;
         }
@@ -322,7 +329,7 @@ export default function LiveCandlestickChart({ symbol }) {
       )}
 
       {candles.length > 0 && (
-        <ResponsiveContainer width="100%" height={420}>
+        <ResponsiveContainer width="100%" height={fullScreen ? '100%' : 420}>
           <BarChart data={candles} margin={{ top: 20, right: 40, left: 60, bottom: 80 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.15)" />
             <XAxis

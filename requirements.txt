@@ -9,6 +9,7 @@ djangorestframework_simplejwt==5.5.0
 fastapi==0.115.0
 flower==2.0.1
 msgpack==1.1.1
+pandas==2.2.0
 Pillow==11.0.0
 psycopg2-binary==2.9.10
 PyJWT==2.9.0
@@ -19,4 +20,3 @@ sqlparse==0.5.3
 tzdata==2025.2
 uvicorn[standard]==0.32.0
 websockets==13.1
-yfinance==0.2.54

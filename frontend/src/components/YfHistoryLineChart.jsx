@@ -39,7 +39,7 @@ function formatTooltipTime(value) {
   }
 }
 
-export default function YfHistoryLineChart({ symbol }) {
+export default function YfHistoryLineChart({ symbol, fullScreen = false }) {
   const [period, setPeriod] = useState('1mo');
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -83,6 +83,13 @@ export default function YfHistoryLineChart({ symbol }) {
 
         if (!Array.isArray(responseData)) {
           setError('Invalid data format in API response');
+          setData([]);
+          return;
+        }
+
+        // Check for error status
+        if (status === 'error') {
+          setError(message || 'Failed to load data');
           setData([]);
           return;
         }
@@ -281,7 +288,7 @@ export default function YfHistoryLineChart({ symbol }) {
 
       <div className="yf-chart-canvas">
         {chartData.length > 0 && (
-          <ResponsiveContainer width="100%" height={360}>
+          <ResponsiveContainer width="100%" height={fullScreen ? '100%' : 360}>
             <AreaChart data={chartData} margin={{ top: 8, right: 24, left: 0, bottom: 24 }}>
               <defs>
                 <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">

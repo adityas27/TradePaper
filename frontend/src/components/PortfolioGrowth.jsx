@@ -96,7 +96,7 @@ export default function PortfolioGrowth({ holdings, prices, balance, portfolioId
     }
     return null;
   };
-
+  const cash = data[data.length - 1]?.cash || 0;
   const totalPortfolioValue = data[data.length - 1]?.portfolio || 0;
   const totalGain = data[data.length - 1]?.gain || 0;
   const gainPercentage = data[data.length - 1]?.investment > 0 
@@ -129,9 +129,9 @@ export default function PortfolioGrowth({ holdings, prices, balance, portfolioId
             <span className="stat-label">Portfolio Value</span>
             <span className="stat-value">${totalPortfolioValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
-          <div className={`stat gain ${totalGain >= 0 ? 'positive' : 'negative'}`}>
+          <div className={`stat gain ${totalGain-cash >= 0 ? 'positive' : 'negative'}`}>
             <span className="stat-label">P&L</span>
-            <span className="stat-value">{totalGain >= 0 ? '+' : ''} ${totalGain.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span className="stat-value">{totalGain >= 0} ${(totalGain-cash).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             <span className="stat-percentage">({gainPercentage}%)</span>
           </div>
         </div>

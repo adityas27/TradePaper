@@ -19,7 +19,7 @@ from .serializers import (
     StopLossOrderSerializer,
     StopLossLogSerializer,
 )
-from ....backend.main.services.market import get_live_price, get_ohlc_data
+from .services.market import get_live_price, get_ohlc_data
 from .tasks import check_and_execute_stop_loss_orders
 
 
@@ -163,7 +163,7 @@ def portfolio_growth_history(request, pk):
     
     # If no snapshots exist, calculate current values
     if not snapshots.exists():
-        from ....backend.main.services.market import get_live_price
+        from .services.market import get_live_price
         
         # Calculate current portfolio values
         current_value = portfolio.balance
