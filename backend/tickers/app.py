@@ -10,7 +10,7 @@ import pandas as pd
 import time
 from pathlib import Path
 
-FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "d6un5i1r01qig5455rsgd6un5i1r01qig5455rt0")
+FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "")
 TICKERS = ["AAPL", "GOOGL", "MSFT", "AMZN", "NVDA", "META", "TSLA", "JPM"]
 
 # Path to CSV data files
